@@ -210,7 +210,7 @@ provision:
   # Applies the rendered plan; distroless, versioned separately from the server.
   cliImage: ghcr.io/stalwartlabs/cli:2.0.0
   # Readiness wait + DKIM publishing: needs sh, curl, jq and kubectl.
-  jobImage: alpine/k8s:1.37.2
+  jobImage: alpine/k8s:1.37.3
   adminUser: admin
 
 # 0 stops the server, which the final migration run requires.
