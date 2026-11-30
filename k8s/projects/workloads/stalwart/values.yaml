@@ -224,7 +224,7 @@ migrate:
   # Keeps the state volume (needed by `rollback`) until the v0.16 store is retired.
   enabled: true
   step: ""
-  image: ghcr.io/stalwartlabs/stalwart-migrate:1.0.8
+  image: ghcr.io/stalwartlabs/stalwart-migrate:1.0.9
 
 resources:
   requests:
