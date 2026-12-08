@@ -76,6 +76,8 @@ identity_providers:
         # token audience — must be whitelisted or the authorization is rejected.
         audience:
           - 'https://mcp.{{ env "DOMAIN" }}/garmin/mcp'
+          # Second MCP resource, deployed from the private overlay (value in Vault).
+          - '{{ secret "/secrets/oidc.extra_audience" }}'
         redirect_uris:
           - https://claude.ai/api/mcp/auth_callback
           - http://localhost/callback
@@ -100,8 +102,12 @@ identity_providers:
         authorization_policy: one_factor
         audience:
           - 'https://mcp.{{ env "DOMAIN" }}/garmin/mcp'
+          - '{{ secret "/secrets/oidc.extra_audience" }}'
         redirect_uris:
           - '{{ secret "/secrets/chatgpt.redirect" }}'
+          # Stable callback ChatGPT uses for new connectors when the AS advertises
+          # RFC 9207 iss (authorization_response_iss_parameter_supported).
+          - https://chatgpt.com/connector_platform_oauth_redirect
         scopes:
           - openid
           - profile

@@ -74,6 +74,13 @@ chatgpt_redirect_placeholder() {
   printf '%s' 'https://chatgpt.com/connector/oauth/REPLACE_ME'
 }
 
+# Audience of a second MCP resource: a PLACEHOLDER (matches nothing) until set:
+#   vault kv patch -mount=kvv2 cluster/<cluster>/apps/authelia \
+#     oidc_extra_audience="https://<host>/<path>"
+extra_audience_placeholder() {
+  printf '%s' 'https://mcp.invalid/extra'
+}
+
 # garth (Garmin Connect) combined token — a PLACEHOLDER so the garmin-mcp
 # ExternalSecret can sync and the pod can start before you supply a real token. It
 # is NOT functional: the MCP can't reach Garmin until you overwrite it. The upstream
@@ -123,6 +130,7 @@ seed_field "$authelia" oidc_hmac_secret       rand_secret
 seed_field "$authelia" oidc_jwks_key          rsa_key
 seed_field "$authelia" users_yaml             authelia_users_placeholder
 seed_field "$authelia" chatgpt_redirect_uri   chatgpt_redirect_placeholder
+seed_field "$authelia" oidc_extra_audience    extra_audience_placeholder
 
 # garmin-mcp — kvv2/cluster/<cluster>/apps/garmin-mcp
 # Placeholder garth token so the app deploys clean; overwrite with the REAL token.

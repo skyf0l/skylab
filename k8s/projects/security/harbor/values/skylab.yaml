@@ -12,3 +12,4 @@ harbor:
 pullSecret:
   namespaces:
     - skyf0l-dev
+    - mcp
