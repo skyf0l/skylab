@@ -131,7 +131,8 @@ harbor:
     registry:
       resources:
         requests: {cpu: 50m, memory: 128Mi}
-        limits: {memory: 512Mi}
+        # Room for a few concurrent uploads buffering a full chunk each.
+        limits: {memory: 1Gi}
     controller:
       resources:
         requests: {cpu: 10m, memory: 64Mi}
@@ -205,4 +206,9 @@ harbor:
         region: auto
         secure: true
         v4auth: true
+        # R2 rejects a multipart upload whose non-trailing parts differ in size,
+        # and the S3 driver flushes parts slightly over chunksize, so any layer
+        # bigger than one chunk fails to commit (500 InvalidPart). One part per
+        # layer up to 128 MiB; the driver buffers a chunk in memory per upload.
+        chunksize: "134217728"
         # bucket + regionendpoint: values/<cluster>.yaml
