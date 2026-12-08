@@ -31,6 +31,8 @@ storage:
 #   oidc_hmac_secret        random >=64 chars
 #   oidc_jwks_key           RSA private key PEM (openssl genrsa 4096)
 #   users_yaml              the file-users database (users: { you: { password: <argon2id hash>, ... } })
+#   chatgpt_redirect_uri    ChatGPT connector callback (one per connector)
+#   oidc_extra_audience     resource URL of a second MCP (https://<host>/<path>)
 externalSecret:
   enabled: true
   storeName: vault-backend
