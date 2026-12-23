@@ -56,6 +56,13 @@ extraUsers: []
 #   - { action: accept, src: ['friend@domain'], dst: ['100.x.y.z:8080'] }
 extraAcls: []
 
+# Pre-auth keys to mint for tagged nodes run by other apps, each into Secret
+# <namespace>/<secret> (key: authkey). Checked at every sync: minted when missing, gone
+# from Headscale or about to expire. The tag must be in config.acl.tagOwners. Empty
+# here; supplied by the private overlay, e.g.:
+#   - { tag: "tag:x", namespace: ns, secret: x-tailscale, ephemeral: true }
+extraAuthkeys: []
+
 # ---- Headscale server config (rendered into config.yaml) ----
 config:
   logLevel: info

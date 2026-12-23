@@ -1,0 +1,133 @@
+{{- if .Values.extraAuthkeys }}
+# Mints one REUSABLE user-less pre-auth key per .Values.extraAuthkeys entry into a
+# Secret (key: authkey) in the consumer's namespace. Lives here so the consumers never
+# need exec on the Headscale pod, which amounts to tailnet admin.
+# The RBAC is plain resources, not hooks: ArgoCD ignores hooks when diffing, so a new
+# entry would otherwise not trigger the sync that runs the Job.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: headscale-authkey-mint
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: headscale-authkey-mint
+rules:
+  # Scoped to the single Headscale pod only.
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: [{{ .Values.podName | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: [{{ .Values.podName | quote }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: headscale-authkey-mint
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: headscale-authkey-mint
+subjects:
+  - kind: ServiceAccount
+    name: headscale-authkey-mint
+    namespace: {{ .Release.Namespace }}
+{{- range .Values.extraAuthkeys }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: headscale-authkey-mint-{{ .secret }}
+  namespace: {{ .namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ .secret | quote }}]
+    verbs: ["get", "update", "patch"]
+  # RBAC cannot restrict create by name.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: headscale-authkey-mint-{{ .secret }}
+  namespace: {{ .namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: headscale-authkey-mint-{{ .secret }}
+subjects:
+  - kind: ServiceAccount
+    name: headscale-authkey-mint
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: headscale-authkey-mint
+  annotations:
+    # Post: the tags must be in the policy the running Headscale has loaded.
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: headscale-authkey-mint
+      restartPolicy: Never
+      containers:
+        - name: mint
+          image: {{ .Values.jobImage | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              # Always exits 0: a failed hook would block every later Headscale sync.
+              set -u
+              hs() { kubectl -n {{ .Release.Namespace }} exec {{ .Values.podName }} -c headscale -- headscale "$@"; }
+              # ensure_key <tag> <namespace> <secret> [extra create flags]
+              ensure_key() {
+                tag=$1; ns=$2; secret=$3; shift 3
+                stored=$(kubectl -n "$ns" get secret "$secret" --ignore-not-found -o jsonpath='{.data.authkey}') || return 1
+                if [ -n "$stored" ]; then
+                  # The list masks keys as hskey-auth-<prefix>-***: match the first 20 chars.
+                  prefix=$(printf '%s' "$stored" | base64 -d | cut -c1-20)
+                  keys=$(hs preauthkeys list -o json) || return 1
+                  expires=$(printf '%s\n' "$keys" | awk -v p="$prefix" '
+                    index($0, p) { found = 1 }
+                    found && /"expiration"/ { exp_block = 1 }
+                    exp_block && /"seconds"/ { gsub(/[^0-9]/, ""); print; exit }')
+                  # Renewed 30 days early: ephemeral nodes register again at every start.
+                  if [ "${expires:-0}" -gt $(( $(date +%s) + 2592000 )) ]; then
+                    echo "$ns/$secret: key still valid; skipping."
+                    return 0
+                  fi
+                fi
+                key=$(hs preauthkeys create --reusable --expiration 999d --tags "$tag" "$@" \
+                  | grep -oE 'hskey-auth-[A-Za-z0-9_-]+' | head -1)
+                [ -n "$key" ] || return 1
+                kubectl -n "$ns" create secret generic "$secret" --from-literal=authkey="$key" \
+                  --dry-run=client -o yaml | kubectl apply -f - || return 1
+                echo "$ns/$secret: minted for $tag."
+              }
+              i=0; until hs users list >/dev/null 2>&1; do
+                i=$((i+1)); [ "$i" -ge 30 ] && { echo "ERROR: headscale not responding" >&2; exit 0; }
+                sleep 2
+              done
+              {{- range .Values.extraAuthkeys }}
+              ensure_key {{ .tag | quote }} {{ .namespace | quote }} {{ .secret | quote }}{{ if .ephemeral }} --ephemeral{{ end }} \
+                || echo "ERROR: {{ .namespace }}/{{ .secret }}: no key minted" >&2
+              {{- end }}
+              exit 0
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+{{- end }}
